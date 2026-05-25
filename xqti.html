@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>你是什么人？终极测评</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "PingFang SC","Microsoft YaHei",sans-serif;
+    background: linear-gradient(135deg,#667eea 0%,#764ba2 100%);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .card {
+    background: #fff;
+    border-radius: 20px;
+    padding: 40px 36px;
+    max-width: 560px;
+    width: 100%;
+    box-shadow: 0 20px 60px rgba(0,0,0,.25);
+  }
+  h1 {
+    text-align: center;
+    font-size: 1.6rem;
+    color: #333;
+    margin-bottom: 6px;
+  }
+  .subtitle {
+    text-align: center;
+    color: #999;
+    font-size: .88rem;
+    margin-bottom: 32px;
+  }
+  /* 进度条 */
+  .progress-wrap { margin-bottom: 28px; }
+  .progress-text { font-size: .82rem; color: #aaa; margin-bottom: 6px; text-align: right; }
+  .progress-bar { height: 6px; background: #eee; border-radius: 99px; overflow: hidden; }
+  .progress-fill { height: 100%; background: linear-gradient(90deg,#667eea,#764ba2); border-radius: 99px; transition: width .4s; }
+
+  /* 题目 */
+  .question { font-size: 1.08rem; color: #222; font-weight: 600; margin-bottom: 22px; line-height: 1.6; }
+
+  /* 选项 */
+  .options { display: flex; flex-direction: column; gap: 12px; }
+  .opt {
+    padding: 14px 18px;
+    border: 2px solid #e8e8e8;
+    border-radius: 12px;
+    cursor: pointer;
+    font-size: .95rem;
+    color: #444;
+    transition: all .2s;
+    user-select: none;
+  }
+  .opt:hover { border-color: #764ba2; color: #764ba2; background: #f7f4ff; }
+  .opt.selected { border-color: #667eea; background: linear-gradient(135deg,#667eea22,#764ba222); color: #4a3a8a; font-weight: 600; }
+
+  /* 按钮 */
+  .btn-wrap { margin-top: 28px; display: flex; justify-content: flex-end; }
+  .btn {
+    padding: 12px 32px;
+    background: linear-gradient(135deg,#667eea,#764ba2);
+    color: #fff;
+    border: none;
+    border-radius: 99px;
+    font-size: 1rem;
+    cursor: pointer;
+    transition: opacity .2s;
+  }
+  .btn:disabled { opacity: .4; cursor: not-allowed; }
+  .btn:not(:disabled):hover { opacity: .85; }
+
+  /* 结果页 */
+  #result { display: none; text-align: center; }
+  .type-badge {
+    display: inline-block;
+    font-size: 2.6rem;
+    font-weight: 900;
+    letter-spacing: 6px;
+    background: linear-gradient(135deg,#667eea,#764ba2);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin: 18px 0 10px;
+  }
+  .type-name { font-size: 1.22rem; color: #444; font-weight: 700; margin-bottom: 20px; }
+  .type-desc {
+    background: #f7f4ff;
+    border-radius: 14px;
+    padding: 20px 22px;
+    color: #555;
+    line-height: 1.8;
+    text-align: left;
+    font-size: .94rem;
+    margin-bottom: 22px;
+  }
+  .dims { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 28px; }
+  .dim {
+    background: #f9f9f9;
+    border-radius: 12px;
+    padding: 14px;
+    text-align: center;
+  }
+  .dim .label { font-size: .78rem; color: #aaa; margin-bottom: 4px; }
+  .dim .value { font-size: 1.1rem; font-weight: 700; color: #764ba2; }
+  .restart-btn {
+    padding: 12px 36px;
+    background: #fff;
+    border: 2px solid #764ba2;
+    color: #764ba2;
+    border-radius: 99px;
+    font-size: 1rem;
+    cursor: pointer;
+    transition: all .2s;
+  }
+  .restart-btn:hover { background: #764ba2; color: #fff; }
+</style>
+</head>
+<body>
+<div class="card">
+  <!-- 测题区 -->
+  <div id="quiz">
+    <h1>🔮 你是什么人？</h1>
+    <p class="subtitle">12道题，揭开你的真实画像</p>
+    <div class="progress-wrap">
+      <div class="progress-text" id="prog-text">1 / 12</div>
+      <div class="progress-bar"><div class="progress-fill" id="prog-fill" style="width:8%"></div></div>
+    </div>
+    <div class="question" id="q-text"></div>
+    <div class="options" id="q-opts"></div>
+    <div class="btn-wrap">
+      <button class="btn" id="next-btn" disabled>下一题 →</button>
+    </div>
+  </div>
+
+  <!-- 结果区 -->
+  <div id="result">
+    <h1>🎉 测评完成！</h1>
+    <p class="subtitle">你的专属人格画像</p>
+    <div class="type-badge" id="r-code"></div>
+    <div class="type-name" id="r-name"></div>
+    <div class="dims" id="r-dims"></div>
+    <div class="type-desc" id="r-desc"></div>
+    <button class="restart-btn" onclick="restart()">🔄 重新测评</button>
+  </div>
+</div>
+
+<script>
+// ── 题库（每题给 H/S/R/B 四个维度打分）────────────────────────────────────
+// 维度：H=身高(高+/矮-), F=体型(胖+/瘦-), R=财富(富+/穷-), L=颜值(美+/丑-)
+const questions = [
+  {
+    q: "周末，你最可能在做什么？",
+    opts: [
+      { t: "打篮球/爬山等户外运动",  score: { H:2, F:-1, R:0,  L:1  } },
+      { t: "宅家刷剧、点外卖",        score: { H:-1,F:2,  R:-1, L:0  } },
+      { t: "看展览、高档餐厅打卡",     score: { H:0, F:-1, R:2,  L:2  } },
+      { t: "研究各种省钱攻略",         score: { H:0, F:0,  R:-2, L:-1 } },
+    ]
+  },
+  {
+    q: "你买衣服的首要标准是？",
+    opts: [
+      { t: "好看，颜值第一",           score: { H:0, F:-1, R:0,  L:2  } },
+      { t: "舒适，穿着宽松就行",        score: { H:-1,F:2,  R:-1, L:-1 } },
+      { t: "大牌，品质保证",            score: { H:1, F:-1, R:2,  L:1  } },
+      { t: "便宜，能穿就行",            score: { H:0, F:1,  R:-2, L:-2 } },
+    ]
+  },
+  {
+    q: "朋友描述你的第一印象最可能是？",
+    opts: [
+      { t: "哇，好高！",               score: { H:3, F:0,  R:0,  L:0  } },
+      { t: "看起来很有钱的样子",        score: { H:0, F:-1, R:3,  L:1  } },
+      { t: "颜值好高！",               score: { H:0, F:-1, R:0,  L:3  } },
+      { t: "这人看起来随性可爱",        score: { H:-1,F:2,  R:-1, L:0  } },
+    ]
+  },
+  {
+    q: "你的日常饮食是？",
+    opts: [
+      { t: "高蛋白、健康饮食，严格控制",score: { H:1, F:-2, R:1,  L:2  } },
+      { t: "啥好吃吃啥，吃饱最重要",    score: { H:0, F:3,  R:-1, L:-1 } },
+      { t: "米其林/高端餐厅经常去",     score: { H:0, F:0,  R:3,  L:1  } },
+      { t: "能省则省，食堂/外卖为主",   score: { H:0, F:1,  R:-3, L:0  } },
+    ]
+  },
+  {
+    q: "你的护肤/保养习惯？",
+    opts: [
+      { t: "一套完整护肤流程，每天坚持", score: { H:0, F:-1, R:1,  L:3  } },
+      { t: "偶尔涂个防晒就算了",         score: { H:1, F:0,  R:0,  L:0  } },
+      { t: "完全不护肤，素颜走天下",     score: { H:0, F:1,  R:-1, L:-2 } },
+      { t: "用医美/高端护肤品",          score: { H:0, F:-1, R:3,  L:2  } },
+    ]
+  },
+  {
+    q: "看到镜子里的自己，你的第一反应是？",
+    opts: [
+      { t: "还不错，今天状态挺好",       score: { H:0, F:0,  R:0,  L:2  } },
+      { t: "最近是不是胖了……",           score: { H:0, F:2,  R:0,  L:-1 } },
+      { t: "帅/美！天生丽质难自弃",      score: { H:1, F:-1, R:0,  L:3  } },
+      { t: "唉，要是再高一点就好了",      score: { H:-2,F:0,  R:0,  L:0  } },
+    ]
+  },
+  {
+    q: "你的理财方式？",
+    opts: [
+      { t: "股票/基金/房产，资产多元",   score: { H:0, F:-1, R:3,  L:0  } },
+      { t: "工资花完就完，月月光",        score: { H:0, F:1,  R:-2, L:1  } },
+      { t: "有钱就存银行，求稳",          score: { H:0, F:0,  R:1,  L:-1 } },
+      { t: "什么理财？先还花呗",          score: { H:-1,F:1,  R:-3, L:-1 } },
+    ]
+  },
+  {
+    q: "你打篮球/排球时，最常听到的是？",
+    opts: [
+      { t: "你这么高还不打球太浪费了",    score: { H:3, F:-1, R:0,  L:1  } },
+      { t: "加油！你跳起来还是挺有力的",  score: { H:-1,F:1,  R:0,  L:0  } },
+      { t: "我一般不参与这类运动",        score: { H:0, F:2,  R:1,  L:0  } },
+      { t: "快传给我！",                  score: { H:1, F:0,  R:0,  L:0  } },
+    ]
+  },
+  {
+    q: "你的出行方式？",
+    opts: [
+      { t: "豪车接送或商务舱",            score: { H:0, F:0,  R:3,  L:1  } },
+      { t: "地铁公交，能省则省",           score: { H:0, F:1,  R:-2, L:0  } },
+      { t: "骑行或步行，锻炼身体",         score: { H:1, F:-2, R:0,  L:1  } },
+      { t: "打车，但会等拼车优惠",         score: { H:0, F:0,  R:-1, L:0  } },
+    ]
+  },
+  {
+    q: "选一个你最心动的礼物？",
+    opts: [
+      { t: "限量版奢侈品",                score: { H:0, F:-1, R:3,  L:2  } },
+      { t: "超大份美食礼盒",              score: { H:0, F:3,  R:-1, L:0  } },
+      { t: "高级健身卡",                  score: { H:2, F:-2, R:1,  L:2  } },
+      { t: "购物代金券（能省钱）",         score: { H:0, F:0,  R:-2, L:-1 } },
+    ]
+  },
+  {
+    q: "你的睡眠习惯？",
+    opts: [
+      { t: "10点前入睡，保证8小时",        score: { H:2, F:-1, R:0,  L:2  } },
+      { t: "凌晨才睡，早上赖床",           score: { H:-1,F:2,  R:-1, L:-1 } },
+      { t: "随时能睡、随时能起",           score: { H:1, F:1,  R:0,  L:0  } },
+      { t: "失眠是常态，靠咖啡续命",       score: { H:-1,F:-1, R:1,  L:-2 } },
+    ]
+  },
+  {
+    q: "最后一题：你对自己最满意的地方是？",
+    opts: [
+      { t: "我的身材和颜值",              score: { H:1, F:-2, R:0,  L:3  } },
+      { t: "我的财力和品味",              score: { H:0, F:-1, R:3,  L:1  } },
+      { t: "我的乐观和随性",              score: { H:0, F:2,  R:-1, L:1  } },
+      { t: "我的高度（人生高度哈）",       score: { H:3, F:0,  R:1,  L:0  } },
+    ]
+  },
+];
+
+// ── 状态 ────────────────────────────────────────────────────────────────────
+let current = 0;
+let selected = null;
+let scores = { H:0, F:0, R:0, L:0 };
+
+// ── 渲染题目 ─────────────────────────────────────────────────────────────────
+function render() {
+  const q = questions[current];
+  document.getElementById('q-text').textContent = `Q${current+1}. ${q.q}`;
+  document.getElementById('prog-text').textContent = `${current+1} / ${questions.length}`;
+  document.getElementById('prog-fill').style.width = `${((current+1)/questions.length)*100}%`;
+
+  const optsEl = document.getElementById('q-opts');
+  optsEl.innerHTML = '';
+  q.opts.forEach((o, i) => {
+    const div = document.createElement('div');
+    div.className = 'opt';
+    div.textContent = o.t;
+    div.onclick = () => {
+      document.querySelectorAll('.opt').forEach(el => el.classList.remove('selected'));
+      div.classList.add('selected');
+      selected = i;
+      document.getElementById('next-btn').disabled = false;
+    };
+    optsEl.appendChild(div);
+  });
+
+  selected = null;
+  document.getElementById('next-btn').disabled = true;
+
+  const btn = document.getElementById('next-btn');
+  btn.textContent = current === questions.length - 1 ? '查看结果 🎉' : '下一题 →';
+}
+
+// ── 下一题/提交 ──────────────────────────────────────────────────────────────
+document.getElementById('next-btn').onclick = () => {
+  if (selected === null) return;
+  const s = questions[current].opts[selected].score;
+  scores.H += s.H; scores.F += s.F; scores.R += s.R; scores.L += s.L;
+
+  if (current < questions.length - 1) {
+    current++;
+    render();
+  } else {
+    showResult();
+  }
+};
+
+// ── 结果计算 ─────────────────────────────────────────────────────────────────
+function showResult() {
+  document.getElementById('quiz').style.display = 'none';
+  document.getElementById('result').style.display = 'block';
+
+  const H = scores.H >= 0 ? '高' : '矮';
+  const F = scores.F >= 0 ? '胖' : '瘦';
+  const R = scores.R >= 0 ? '富' : '穷';
+  const L = scores.L >= 0 ? '美' : '丑';
+
+  // 英文代码：T/S · H/L · R/P · B/U
+  const engH = scores.H >= 0 ? 'T' : 'S';  // Tall / Short
+  const engF = scores.F >= 0 ? 'H' : 'L';  // Heavy / Lean
+  const engR = scores.R >= 0 ? 'R' : 'P';  // Rich / Poor
+  const engL = scores.L >= 0 ? 'B' : 'U';  // Beautiful / Ugly
+  const engCode = engH + engF + engR + engL;  // e.g. THRB
+
+  const code = H + F + R + L;
+  // 展示英文代码 + 中文代码
+  document.getElementById('r-code').innerHTML =
+    `<span style="font-size:2.8rem">${engH}${engF}${engR}${engL}</span>` +
+    `<br><span style="font-size:1rem;font-weight:400;opacity:.6;letter-spacing:2px">${H}${F}${R}${L}</span>`;
+
+  // 名称映射
+  const nameMap = {
+    '高胖富美': '人生赢家型 👑',   '高胖富丑': '低调土豪型 💰',
+    '高胖穷美': '颜高气场型 🌟',   '高胖穷丑': '随性巨人型 🐻',
+    '高瘦富美': '完美精英型 💎',   '高瘦富丑': '冷面贵族型 🎩',
+    '高瘦穷美': '清冷仙子型 🌸',   '高瘦穷丑': '励志竹竿型 🎋',
+    '矮胖富美': '富婆萝莉型 🍬',   '矮胖富丑': '隐形富豪型 🪙',
+    '矮胖穷美': '可爱邻家型 🐹',   '矮胖穷丑': '真实生活型 🥟',
+    '矮瘦富美': '精致小仙女型 🦋', '矮瘦富丑': '极简富人型 📐',
+    '矮瘦穷美': '清纯学生型 🌻',   '矮瘦穷丑': '咸鱼逆袭型 🐟',
+  };
+  const descMap = {
+    '高胖富美': '你是上天眷顾的存在！高挑的身材、丰盈的体态、充裕的财富、出众的颜值，人生赢家四件套集齐，走到哪里都是焦点。',
+    '高胖富丑': '钱多、块头大、霸气十足！颜值不是你的武器，财力才是。低调出行，高调撒钱，是真正的潜水土豪。',
+    '高胖穷美': '高挑、丰满、颜值在线，就是钱包有点憔悴。你靠气场和颜值闯天下，下一个目标是让钱包跟上脸的节奏！',
+    '高胖穷丑': '高大威猛，随性豁达，活得最真实。没钱没颜也无所谓，你的人生哲学是：快乐才是真的！',
+    '高瘦富美': '高挑、苗条、有钱、好看——对不起，你确定不是从偶像剧里走出来的吗？这世界对你太温柔了。',
+    '高瘦富丑': '气质冷峻的贵族风，不依赖颜值，靠财力和眼界赢得尊重。低调的奢华就是你的标签。',
+    '高瘦穷美': '仙气飘飘，清冷出尘，颜值超高，就是荷包空空。你是高颜值穷鬼界的扛把子，精神富足胜过一切。',
+    '高瘦穷丑': '又高又瘦又穷，颜值也一般，但没关系！你是励志故事的主角，未来会很精彩，相信自己！',
+    '矮胖富美': '袖珍版的豪华配置！小小的身体装着大大的颜值和钱包，甜甜的气质让人毫无防备，这就是小富婆的魅力。',
+    '矮胖富丑': '财富自由但形象普通，你深谙"钱才是最好的滤镜"这一道理，活得通透又自在。',
+    '矮胖穷美': '可爱！就是可爱！圆滚滚的身材配上好看的脸蛋，走到哪里都能收获好感，钱没多少，但快乐很多。',
+    '矮胖穷丑': '最接地气的普通人，没有高颜值，没有大财富，但你的生命力无比旺盛，人间烟火味最足！',
+    '矮瘦富美': '精致！精致！还是精致！小巧的身材、漂亮的脸蛋、厚实的钱包，走精致路线的你就是活招牌。',
+    '矮瘦富丑': '极简主义的高级感，不靠外表，靠钱和品味。你是那种越了解越让人敬佩的低调高手。',
+    '矮瘦穷美': '清纯可爱的学生感扑面而来！好看的脸蛋是你最大的资本，钱嘛……慢慢赚，美貌先用着。',
+    '矮瘦穷丑': '咸鱼界的潜力股！现在看起来平平无奇，但翻身的故事往往从这里开始。继续加油，未来可期！',
+  };
+
+  document.getElementById('r-name').textContent = nameMap[code] || '独特的你 🌈';
+  document.getElementById('r-desc').textContent = descMap[code] || '你是独一无二的存在！';
+
+  const dimsEl = document.getElementById('r-dims');
+  const dimInfo = [
+    { label: '身高', value: H === '高' ? '🦒 偏高' : '🐤 偏矮', score: scores.H },
+    { label: '体型', value: F === '胖' ? '🐻 偏胖' : '🦅 偏瘦', score: scores.F },
+    { label: '财富', value: R === '富' ? '💰 偏富' : '🪙 偏穷', score: scores.R },
+    { label: '颜值', value: L === '美' ? '✨ 偏美' : '🌝 偏丑', score: scores.L },
+  ];
+  dimsEl.innerHTML = dimInfo.map(d => `
+    <div class="dim">
+      <div class="label">${d.label}（原始分 ${d.score > 0 ? '+' : ''}${d.score}）</div>
+      <div class="value">${d.value}</div>
+    </div>
+  `).join('');
+}
+
+function restart() {
+  current = 0; selected = null; scores = { H:0, F:0, R:0, L:0 };
+  document.getElementById('quiz').style.display = 'block';
+  document.getElementById('result').style.display = 'none';
+  render();
+}
+
+// 初始化
+render();
+</script>
+</body>
+</html>
